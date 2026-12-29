@@ -121,8 +121,35 @@ backup_filesystem_to :: proc(config: ResticConfig) {
     fmt.printfln("Backup to '%s' complete", config.name)
 }
 
+do_upgrade :: proc() {
+    fmt.println("Starting macOS upgrades")
+
+    environ, environ_err := os.environ(context.temp_allocator)
+    ensure(environ_err == nil)
+
+    desc := os.Process_Desc{
+        command = []string{"brew", "upgrade"},
+        env = environ,
+        stdout = os.stdout,
+        stderr = os.stderr,
+    }
+
+    process, process_err := os.process_start(desc)
+    ensure(process_err == nil)
+
+    state, wait_err := os.process_wait(process)
+    ensure(wait_err == nil)
+    if state.exit_code != 0 {
+        fmt.eprintfln("^^ brew invocation failed ^^")
+    }
+
+    fmt.println("Finished macOS upgrades")
+}
+
 main :: proc() {
     ENV = make_env_map()
+
+    do_upgrade()
 
     configs := get_restic_configs()
     for config in configs {
