@@ -5,6 +5,7 @@ import "core:os"
 import "core:mem"
 import "core:strings"
 import vmem "core:mem/virtual"
+import "base:runtime"
 
 ENV: map[string]string
 
@@ -30,10 +31,10 @@ ResticConfig :: struct {
     aws_secret_access_key: Maybe(string),
 }
 
-make_env_map :: proc() -> map[string]string {
-    env := make(map[string]string)
+make_env_map :: proc(alloc: runtime.Allocator) -> map[string]string {
+    env := make(map[string]string, alloc)
     
-    vars, err := os.environ(context.allocator)
+    vars, err := os.environ(alloc)
     ensure(err == nil)
 
     for v in vars {
@@ -45,7 +46,7 @@ make_env_map :: proc() -> map[string]string {
     return env
 }
 
-get_restic_configs :: proc() -> []ResticConfig {
+get_restic_configs :: proc(alloc: runtime.Allocator) -> []ResticConfig {
     nas_config: ResticConfig
     nas_config.name = "NAS REST"
     nas_config.restic_repository = ENV["BACKUPER_NAS_REPOSITORY"]
@@ -58,7 +59,7 @@ get_restic_configs :: proc() -> []ResticConfig {
     cloud_config.aws_access_key_id = ENV["BACKUPER_AWS_ACCESS_KEY_ID"]
     cloud_config.aws_secret_access_key = ENV["BACKUPER_AWS_SECRET_ACCESS_KEY"]
 
-    configs: [dynamic]ResticConfig
+    configs := make([dynamic]ResticConfig, alloc)
     append(&configs, nas_config)
     append(&configs, cloud_config)
     return configs[:]
@@ -147,11 +148,11 @@ do_upgrade :: proc() {
 }
 
 main :: proc() {
-    ENV = make_env_map()
+    ENV = make_env_map(context.temp_allocator)
 
     do_upgrade()
 
-    configs := get_restic_configs()
+    configs := get_restic_configs(context.temp_allocator)
     for config in configs {
         backup_filesystem_to(config)
     }
