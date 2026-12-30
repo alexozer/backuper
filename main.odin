@@ -27,8 +27,8 @@ ResticConfig :: struct {
     name: string,
     restic_repository: string,
     restic_password: string,
-    aws_access_key_id: Maybe(string),
-    aws_secret_access_key: Maybe(string),
+    aws_access_key_id: string,
+    aws_secret_access_key: string,
 }
 
 make_env_map :: proc(alloc: runtime.Allocator) -> map[string]string {
