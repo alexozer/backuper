@@ -2,9 +2,7 @@ package main
 
 import "core:fmt"
 import "core:os"
-import "core:mem"
 import "core:strings"
-import vmem "core:mem/virtual"
 import "base:runtime"
 
 ENV: map[string]string
