@@ -2,6 +2,7 @@ package main
 
 import "base:runtime"
 import "core:fmt"
+import "core:log"
 import "core:os"
 import "core:strings"
 
@@ -70,7 +71,7 @@ get_restic_configs :: proc(alloc: runtime.Allocator) -> []ResticConfig {
 }
 
 backup_filesystem_to :: proc(config: ResticConfig) {
-	fmt.printfln("Backup to '%s' started", config.name)
+	log.infof("Backup to '%s' started", config.name)
 
 	// Build args
 	args := make([dynamic]string, context.temp_allocator)
@@ -112,14 +113,14 @@ backup_filesystem_to :: proc(config: ResticConfig) {
 	state, wait_err := os.process_wait(process)
 	ensure(wait_err == nil)
 	if state.exit_code != 0 {
-		fmt.eprintfln("^^ restic invocation failed ^^")
+		log.error("^^ restic invocation failed ^^")
 	}
 
-	fmt.printfln("Backup to '%s' complete", config.name)
+	log.infof("Backup to '%s' complete", config.name)
 }
 
 do_upgrade :: proc() {
-	fmt.println("Starting macOS upgrades")
+	log.info("Starting macOS upgrades")
 
 	environ, environ_err := os.environ(context.temp_allocator)
 	ensure(environ_err == nil)
@@ -140,10 +141,12 @@ do_upgrade :: proc() {
 		fmt.eprintln("^^ brew invocation failed ^^")
 	}
 
-	fmt.println("Finished macOS upgrades")
+	log.info("Finished macOS upgrades")
 }
 
 main :: proc() {
+	logger_opts: log.Options = {.Level, .Terminal_Color, .Date, .Time}
+	context.logger = log.create_console_logger(opt = logger_opts)
 	ENV = make_env_map(context.temp_allocator)
 
 	do_upgrade()
