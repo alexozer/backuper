@@ -70,6 +70,34 @@ get_restic_configs :: proc(alloc: runtime.Allocator) -> []ResticConfig {
 	return configs[:]
 }
 
+// TODO(alex) more consistent error handling
+cmd :: proc(args: []string, env := []string{}) {
+	ensure(len(args) > 0)
+
+	proc_environ, environ_err := os.environ(context.temp_allocator)
+	ensure(environ_err == nil)
+
+	environ: [dynamic]string
+	append(&environ, ..proc_environ)
+	append(&environ, ..env)
+
+	desc := os.Process_Desc {
+		command = args,
+		env     = environ[:],
+		stdout  = os.stdout,
+		stderr  = os.stderr,
+	}
+
+	process, process_err := os.process_start(desc)
+	ensure(process_err == nil)
+
+	state, wait_err := os.process_wait(process)
+	ensure(wait_err == nil)
+	if state.exit_code != 0 {
+		fmt.eprintfln("^^ %s invocation failed ^^", args[0])
+	}
+}
+
 backup_filesystem_to :: proc(config: ResticConfig) {
 	log.infof("Backup to '%s' started", config.name)
 
@@ -92,62 +120,27 @@ backup_filesystem_to :: proc(config: ResticConfig) {
 
 	// Build env
 	env := []string {
-		fmt.tprintf("HOME=%s", ENV["HOME"]),
-		fmt.tprintf("PATH=%s", ENV["PATH"]),
 		fmt.tprintf("RESTIC_REPOSITORY=%s", config.restic_repository),
 		fmt.tprintf("RESTIC_PASSWORD=%s", config.restic_password),
 		fmt.tprintf("AWS_ACCESS_KEY_ID=%s", config.aws_access_key_id),
 		fmt.tprintf("AWS_SECRET_ACCESS_KEY=%s", config.aws_secret_access_key),
 	}
 
-	desc := os.Process_Desc {
-		command = args[:],
-		env     = env,
-		stdout  = os.stdout,
-		stderr  = os.stderr,
-	}
-
-	process, process_err := os.process_start(desc)
-	ensure(process_err == nil)
-
-	state, wait_err := os.process_wait(process)
-	ensure(wait_err == nil)
-	if state.exit_code != 0 {
-		log.error("^^ restic invocation failed ^^")
-	}
+	cmd(args[:], env)
 
 	log.infof("Backup to '%s' complete", config.name)
 }
 
 do_upgrade :: proc() {
 	log.info("Starting macOS upgrades")
-
-	environ, environ_err := os.environ(context.temp_allocator)
-	ensure(environ_err == nil)
-
-	desc := os.Process_Desc {
-		command = []string{"brew", "upgrade"},
-		env     = environ,
-		stdout  = os.stdout,
-		stderr  = os.stderr,
-	}
-
-	process, process_err := os.process_start(desc)
-	ensure(process_err == nil)
-
-	state, wait_err := os.process_wait(process)
-	ensure(wait_err == nil)
-	if state.exit_code != 0 {
-		fmt.eprintln("^^ brew invocation failed ^^")
-	}
-
+	cmd([]string{"brew", "upgrade"})
 	log.info("Finished macOS upgrades")
 }
 
 main :: proc() {
-	logger_opts: log.Options = {.Level, .Terminal_Color, .Date, .Time}
+	logger_opts := log.Options{.Level, .Terminal_Color, .Date, .Time}
 	context.logger = log.create_console_logger(opt = logger_opts)
-	ENV = make_env_map(context.temp_allocator)
+	ENV = make_env_map(context.allocator)
 
 	do_upgrade()
 
